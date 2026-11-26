@@ -25,6 +25,7 @@
   const TEAM_COLORS = ['#f26b4f', '#159a8c', '#7b5cff', '#e8a400', '#2f80ed', '#d6457a', '#3aa655', '#8a5a3c', '#00a3c4', '#b5651d'];
   const TEAM_SUGG = ['النسور 🦅', 'الأسود 🦁', 'الصقور 🦅', 'النمور 🐯', 'الذئاب 🐺', 'الفهود 🐆', 'الأبطال 💪', 'الصواريخ 🚀'];
   const MAX_TEAM = 3;
+  const GRACE_MS = 1200;
 
   // ---------------------------------------------------------------- helpers
   const $ = (s) => document.querySelector(s);
@@ -39,6 +40,7 @@
   const shuffle = (arr) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const teamColor = (name) => { let h = 0; for (const ch of String(name)) h = (h * 31 + ch.codePointAt(0)) >>> 0; return TEAM_COLORS[h % TEAM_COLORS.length]; };
   const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+  const toAscii = (s) => String(s ?? '').replace(/[\u0660-\u0669]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[\u06F0-\u06F9]/g, (d) => d.charCodeAt(0) - 0x6F0);
   const norm = (s) => String(s || '').trim().replace(/\s+/g, ' ');
 
   function show(id) {
@@ -70,7 +72,7 @@
   function beep(freq, dur = 0.12, type = 'sine', vol = 0.15, when = 0) {
     try {
       actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-      if (actx.state === 'suspended') actx.resume();
+      if (actx.state !== 'running' && actx.resume) actx.resume().catch(() => {});
       const t = actx.currentTime + when, o = actx.createOscillator(), g = actx.createGain();
       o.type = type; o.frequency.value = freq;
       g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
@@ -85,6 +87,7 @@
     bad: () => beep(200, 0.3, 'sawtooth', 0.07),
     win: () => [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.22, 'triangle', 0.15, i * 0.15)),
   };
+  document.addEventListener('pointerdown', () => { if (actx && actx.state !== 'running') actx.resume().catch(() => {}); }, { passive: true });
   const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) { /* ignore */ } };
 
   // ---------------------------------------------------------------- network
@@ -168,6 +171,21 @@
     });
   }
 
+  // wipe the retained state of an old game so phones that still remember its code don't land in a dead game
+  async function clearRetained(code) {
+    if (!/^[1-3]\d{4}$/.test(String(code || ''))) return;
+    try {
+      const c = await connectBroker(Number(code[0]) - 1);
+      c.publish(topic(code, 's'), '', { qos: 1, retain: true }, () => c.end(true));
+    } catch (e) { /* offline: nothing to do */ }
+  }
+  // keep the host's screen awake so the game doesn't stall when the phone would auto-lock
+  let wakeLock = null;
+  async function keepAwake() {
+    try { if (G && navigator.wakeLock && document.visibilityState === 'visible' && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) { /* not supported */ }
+  }
+  document.addEventListener('visibilitychange', keepAwake);
+
   const hostSave = () => { if (G) LS.set('ta-host', G); };
   function hostPlayers() {
     return Object.entries(G.players).map(([id, p]) => ({ id, n: p.name, t: p.team, s: p.score, k: p.streak }));
@@ -201,6 +219,8 @@
     if (!client) { toast('مش قادر أتصل بالإنترنت… اتأكد من النت وجرّب تاني', 4000); return; }
     const questions = pickQuestions(settings.cats, settings.count);
     if (!questions.length) { toast('مفيش أسئلة في الأقسام دي'); client.end(true); return; }
+    const old = LS.get('ta-host');
+    if (old && old.code) clearRetained(old.code);
     const code = String(idx + 1) + String(Math.floor(Math.random() * 10000)).padStart(4, '0');
     G = { code, gid: rid(), created: Date.now(), settings, questions, phase: 'lobby', qi: -1, players: {}, answers: {}, qStart: 0, kicked: [], last: null };
     hostAttach(client);
@@ -233,6 +253,7 @@
     clearInterval(tickT); tickT = setInterval(hostTick, 200);
     $('#end-btn').hidden = false;
     document.body.classList.add('is-host');
+    keepAwake();
   }
 
   function hostOnMsg(m) {
@@ -246,8 +267,15 @@
         if (p.name === name && p.team === team) { hostPublishSoon(); return; }  // duplicate join: just re-ack
         p.name = name; p.team = team;
       } else {
-        G.players[m.id] = { name, team, score: 0, streak: 0 };
-        if (G.phase === 'lobby') sfx.join();
+        const old = Object.entries(G.players).find(([oid, q]) => oid !== m.id && q.name === name && q.team === team);
+        if (old) {                                   // same kid on a new phone/browser: keep their points
+          G.players[m.id] = old[1];
+          if (G.answers[old[0]]) G.answers[m.id] = G.answers[old[0]];
+          delete G.players[old[0]]; delete G.answers[old[0]];
+        } else {
+          G.players[m.id] = { name, team, score: 0, streak: 0 };
+          if (G.phase === 'lobby') sfx.join();
+        }
       }
       changed();
     } else if (m.t === 'ans') {
@@ -255,7 +283,7 @@
       if (G.answers[m.id]) { hostPublishSoon(); return; }     // already counted: re-ack
       const a = Number(m.a);
       if (!Number.isInteger(a) || a < 0 || a >= cur().options.length) return;
-      G.answers[m.id] = { a, ms: Date.now() - G.qStart };
+      G.answers[m.id] = { a, ms: Math.min(Date.now() - G.qStart, G.settings.time * 1000) };
       changed();
       if (Object.keys(G.answers).length >= Object.keys(G.players).length) {
         setTimeout(() => { if (G && G.phase === 'question') hostReveal(); }, 700);
@@ -267,8 +295,8 @@
     if (!G || G.phase !== 'question') return;
     const total = G.settings.time * 1000, left = total - (Date.now() - G.qStart);
     const sec = setTimer($('#hq-timer-wrap'), $('#hq-timer'), left, total);
-    if (sec !== lastSec) { lastSec = sec; if (sec <= 5 && sec > 0) sfx.tick(); }
-    if (left <= 0) hostReveal();
+    if (sec !== lastSec) { lastSec = sec; if (sec <= 5 && sec > 0) sfx.tick(); hostPublishSoon(); }  // fresh timer every second
+    if (left <= -GRACE_MS) hostReveal();   // accept answers that were tapped at 0-1 but are still on their way
   }
 
   function hostReveal() {
@@ -313,10 +341,15 @@
   }
 
   function hostClose() {
-    if (hc && G) { try { hc.publish(topic(G.code, 's'), '', { qos: 1, retain: true }); } catch (e) { /* ignore */ } }
+    const c = hc, code = G && G.code;
     clearInterval(hbT); clearInterval(tickT);
-    const c = hc; hc = null; G = null; rendered = '';
-    if (c) setTimeout(() => c.end(true), 800);
+    hc = null; G = null; rendered = '';
+    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+    if (c && code) {
+      let ended = false; const end = () => { if (!ended) { ended = true; c.end(true); } };
+      try { c.publish(topic(code, 's'), '', { qos: 1, retain: true }, end); } catch (e) { end(); }
+      setTimeout(end, 4000);
+    } else if (code) clearRetained(code);
     LS.del('ta-host');
     $('#end-btn').hidden = true; $('#net').hidden = true;
     document.body.classList.remove('is-host');
@@ -440,21 +473,28 @@
       if (auto) { LS.del(K_PLAYER); show('s-home'); }
       else { show('s-home'); msg.textContent = 'مفيش لعبة بالكود ده 🤔 اتأكد منه'; }
     }, 7000);
+    let live = false;
     client.subscribe(topic(code, 's'), { qos: 1 });
-    client.on('message', (t, buf) => {
-      if (t !== topic(code, 's')) return;
+    client.on('message', (t, buf, pkt) => {
+      if (t !== topic(code, 's') || P.client !== client) return;
       const raw = buf.toString();
-      if (!gotFirst) { gotFirst = true; clearTimeout(firstT); loading(false); }
+      if (!gotFirst) {
+        gotFirst = true; clearTimeout(firstT); loading(false);
+        // a stored (retained) state alone may belong to a game whose host is gone: wait for a live update
+        setTimeout(() => { if (!live && P.client === client && P.S && P.S.phase !== 'end') playerDead(); }, 15000);
+      }
       if (!raw) { playerGone(); return; }
       let s; try { s = JSON.parse(raw); } catch (e) { return; }
-      P.lastMsg = Date.now(); banner('');
+      P.retained = !!(pkt && pkt.retain);
+      if (!P.retained) { live = true; P.lastMsg = Date.now(); banner(''); }
+      else if (!P.lastMsg) P.lastMsg = Date.now();
       playerState(s);
     });
     clearInterval(P.watchT);
     P.watchT = setInterval(() => {
       if (P.client && P.S && P.S.phase !== 'end' && Date.now() - P.lastMsg > 13000) banner('⏳ مستنيين المضيف…');
     }, 2000);
-    const u = new URL(location.href); u.searchParams.set('c', code); history.replaceState(null, '', u);
+    const u = new URL(location.href); u.searchParams.set('c', code); u.searchParams.delete('home'); history.replaceState(null, '', u);
   }
 
   function playerGone() {
@@ -462,6 +502,13 @@
     if (P.S && P.S.phase === 'end') return;        // keep the final screen
     LS.del(K_PLAYER);
     message('👋', 'اللعبة خلصت', 'المضيف قفل اللعبة. لو فيه لعبة جديدة اكتب الكود الجديد.');
+  }
+  function playerDead() {
+    stopLoops(); clearInterval(P.timerT); clearInterval(P.watchT);
+    LS.del(K_PLAYER);
+    if (P.client) { P.client.end(true); P.client = null; }
+    $('#net').hidden = true; $('#me').hidden = true; banner(''); loading(false);
+    message('😴', 'المضيف مش متصل', 'اللعبة دي واقفة. لو المضيف عمل لعبة جديدة، اكتب الكود الجديد.');
   }
   function stopLoops() { clearInterval(P.joinT); clearInterval(P.ansT); P.joinT = P.ansT = null; }
 
@@ -471,6 +518,7 @@
     P.gid = s.gid;
     if (s.kicked && s.kicked.includes(P.id)) {
       stopLoops(); LS.del(K_PLAYER); P.client.end(true); P.client = null;
+      P.id = rid(); LS.set(K_PID, P.id);                // a fresh id, so joining again from the home page works
       message('🚫', 'المضيف شالك من اللعبة', 'لو ده غلط، كلّم المضيف وادخل تاني.');
       return;
     }
@@ -478,7 +526,7 @@
     if (me) {
       if (!P.joined) { P.joined = true; P.wantJoin = false; clearInterval(P.joinT); P.joinT = null; }
       P.name = me.n; P.team = me.t;
-      LS.set(K_PLAYER, { code: P.code, gid: s.gid, name: me.n, team: me.t });
+      LS.set(K_PLAYER, { code: P.code, gid: s.gid, name: me.n, team: me.t, ts: Date.now() });
       const b = $('#me'); b.hidden = false; b.textContent = `${me.n} · ${me.t}`;
     } else {
       P.joined = false;
@@ -517,10 +565,12 @@
     }
     const teams = rankTeams(s.players).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
     const typed = norm($('#team-in').value);
-    $('#team-list').innerHTML = teams.length ? teams.map((t) => {
+    const html = teams.length ? teams.map((t) => {
       const full = t.members.length >= MAX_TEAM;
       return `<button type="button" class="tp ${P.pickedTeam === t.name && !typed ? 'on' : ''}" data-team="${esc(t.name)}" style="--c:${teamColor(t.name)}" ${full ? 'disabled' : ''}><b>${esc(t.name)}</b><span>${full ? 'كاملة ✋ · ' : ''}${t.members.map((m) => esc(m.n)).join('، ')}</span></button>`;
     }).join('') : '<p class="muted small" style="grid-column:1/-1;margin:0">لسه مفيش شلل… اعمل شلة جديدة تحت 👇</p>';
+    // state arrives every second during a question: only touch the buttons when something changed, so taps aren't lost
+    if (html !== renderWho.last) { $('#team-list').innerHTML = html; renderWho.last = html; }
   }
 
   function submitWho(e) {
@@ -531,12 +581,15 @@
     if (!name) { msg.textContent = 'اكتب اسمك الأول ✍️'; return; }
     if (!team) { msg.textContent = 'اختار شلة أو اكتب اسم شلة جديدة'; return; }
     const ps = P.S ? P.S.players : [];
-    if (ps.some((p) => p.id !== P.id && p.n === name)) { msg.textContent = 'الاسم ده موجود، زوّد عليه حرف أو رقم'; return; }
-    const count = ps.filter((p) => p.t === team && p.id !== P.id).length;
-    if (count >= MAX_TEAM) { msg.textContent = 'الشلة دي كاملة (3)، اختار غيرها'; return; }
+    const reclaim = ps.some((p) => p.id !== P.id && p.n === name && p.t === team);   // same kid, new phone
+    if (!reclaim) {
+      if (ps.some((p) => p.id !== P.id && p.n === name)) { msg.textContent = 'الاسم ده موجود، زوّد عليه حرف أو رقم'; return; }
+      const count = ps.filter((p) => p.t === team && p.id !== P.id).length;
+      if (count >= MAX_TEAM) { msg.textContent = 'الشلة دي كاملة (3)، اختار غيرها'; return; }
+    }
     msg.textContent = '';
     P.name = name; P.team = team;
-    LS.set(K_PLAYER, { code: P.code, gid: P.gid, name, team });
+    LS.set(K_PLAYER, { code: P.code, gid: P.gid, name, team, ts: Date.now() });
     loading('بندخّلك…');
     requestJoin();
   }
@@ -554,7 +607,9 @@
   function renderPQ(s, prev) {
     show('s-pq');
     const q = s.q;
-    P.deadline = Date.now() + q.left; P.total = q.time * 1000;
+    const sameQ = prev && prev.phase === 'question' && prev.qi === s.qi;
+    if (!(P.retained && sameQ)) P.deadline = Date.now() + q.left;
+    P.total = q.time * 1000;
     const isNew = !prev || prev.phase !== 'question' || prev.qi !== s.qi || !$('#pq-opts').children.length || P.resultFor === -2;
     P.resultFor = -1;
     if (isNew) {
@@ -572,19 +627,20 @@
     const tick = () => {
       const left = P.deadline - Date.now();
       setTimer($('#pq-timer-wrap'), $('#pq-timer'), left, P.total);
-      if (left <= 0 && !P.myAns) paintLock(false, true);
+      if (left <= 0 && !P.myAns && !acked) paintLock(false, true);
     };
     tick(); P.timerT = setInterval(tick, 200);
   }
 
   function paintLock(acked, timeUp = false) {
     const box = $('#pq-locked'), mine = P.myAns && P.S && P.myAns.qi === P.S.qi ? P.myAns.a : null;
+    const locked = mine !== null || acked;
     $$('#pq-opts .opt').forEach((el, i) => {
-      el.disabled = mine !== null || timeUp;
+      el.disabled = locked || timeUp;
       el.classList.toggle('chosen', i === mine);
-      el.classList.toggle('dim', (mine !== null && i !== mine) || timeUp);
+      el.classList.toggle('dim', (locked && i !== mine) || timeUp);
     });
-    if (mine !== null) {
+    if (locked) {
       box.hidden = false;
       box.innerHTML = acked ? '<div class="em">✅</div>اتسجلت إجابتك! استنى الباقي…' : '<div class="em">📨</div>بنبعت إجابتك…';
     } else if (timeUp) {
@@ -595,6 +651,7 @@
   function answer(i) {
     const s = P.S;
     if (!s || s.phase !== 'question' || P.myAns || Date.now() > P.deadline + 500) return;
+    if (s.answered && s.answered.includes(P.id)) return;
     P.myAns = { qi: s.qi, a: i };
     buzz(30); beep(600, 0.06, 'triangle', 0.08);
     paintLock(false);
@@ -670,7 +727,7 @@
     } else if (t.closest('#pq-opts') && t.dataset.i !== undefined) answer(Number(t.dataset.i));
     else if (t.id === 'create-btn') hostCreate({ ...setup, cats: [...setup.cats] });
     else if (t.id === 'resume-btn') hostResume(LS.get('ta-host'));
-    else if (t.id === 'discard-btn') { if (confirm('تمسح اللعبة القديمة؟')) { LS.del('ta-host'); hostSetup(); } }
+    else if (t.id === 'discard-btn') { if (confirm('تمسح اللعبة القديمة؟')) { const o = LS.get('ta-host'); if (o) clearRetained(o.code); LS.del('ta-host'); hostSetup(); } }
     else if (t.id === 'start-btn' || t.id === 'board-next' || t.id === 'next-btn') hostNext();
     else if (t.id === 'skip-btn') hostReveal();
     else if (t.id === 'new-game') hostClose();
@@ -685,12 +742,12 @@
   });
 
   $('#team-in').addEventListener('input', () => { if (norm($('#team-in').value)) { P.pickedTeam = ''; $$('.tp.on').forEach((b) => b.classList.remove('on')); } });
-  $('#code-in').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 5); });
-  $('#join-form').addEventListener('submit', (e) => { e.preventDefault(); beep(1, 0.01, 'sine', 0.0001); playerConnect($('#code-in').value.trim()); });
+  $('#code-in').addEventListener('input', (e) => { e.target.value = toAscii(e.target.value).replace(/\D/g, '').slice(0, 5); });
+  $('#join-form').addEventListener('submit', (e) => { e.preventDefault(); beep(1, 0.01, 'sine', 0.0001); playerConnect(toAscii($('#code-in').value).replace(/\D/g, '')); });
   $('#who-form').addEventListener('submit', submitWho);
   $('#pin-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    if ($('#pin-in').value.trim() === HOST_PIN) { LS.set('ta-host-ok', true); $('#pin-msg').textContent = ''; hostSetup(); }
+    if (toAscii($('#pin-in').value).trim() === HOST_PIN) { LS.set('ta-host-ok', true); $('#pin-msg').textContent = ''; hostSetup(); }
     else { $('#pin-msg').textContent = '❌ الباسورد غلط'; $('#pin-in').select(); }
   });
   // host on a laptop: Enter / Space / arrows = the main button of the current screen
@@ -705,8 +762,11 @@
   window.addEventListener('beforeunload', (e) => { if (G && G.phase !== 'lobby' && G.phase !== 'end') { e.preventDefault(); e.returnValue = ''; } });
 
   // ---------- boot
-  const urlCode = new URLSearchParams(location.search).get('c');
-  const savedP = LS.get(K_PLAYER);
+  const qs = new URLSearchParams(location.search);
+  const urlCode = qs.has('home') ? null : (toAscii(qs.get('c') || '').replace(/\D/g, '').slice(0, 5) || null);
+  let savedP = LS.get(K_PLAYER);
+  if (savedP && !(savedP.ts && Date.now() - savedP.ts < 6 * 3600e3)) { LS.del(K_PLAYER); savedP = null; }
+  if (qs.has('home')) savedP = null;
   if (location.hash === '#host') {
     if (LS.get('ta-host-ok') === true) hostSetup(); else show('s-pin');
   } else if (urlCode) {
