@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fdf8f1">
+<title>تحدي الأصحاب 🏕️</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏕️</text></svg>">
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="./">🏕️ <b>تحدي الأصحاب</b></a>
+  <span class="spacer"></span>
+  <span id="me" class="pill who" hidden></span>
+  <span id="net" class="pill net" hidden></span>
+  <button id="end-btn" class="pill danger" hidden>إنهاء ✕</button>
+</header>
+
+<main class="wrap">
+
+  <!-- ============ HOME / JOIN ============ -->
+  <section id="s-home" class="screen">
+    <div class="hero">
+      <div class="big-emoji">🕌⚽🧠</div>
+      <h1>تحدي الأصحاب</h1>
+      <p class="sub">أسئلة دينية وكورة ومعلومات عامة.<br>العب مع شلتك واجمعوا أعلى نقط!</p>
+    </div>
+    <form id="join-form" class="card join-card" autocomplete="off">
+      <label for="code-in" class="lbl">اكتب كود اللعبة</label>
+      <input id="code-in" class="code-input" inputmode="numeric" pattern="[0-9]*" maxlength="5" placeholder="• • • • •" aria-label="كود اللعبة">
+      <button class="btn big" type="submit">ادخل ▶</button>
+      <p id="join-msg" class="msg"></p>
+    </form>
+    <p class="center"><a href="#host" id="go-host" class="link">🎤 أنا المضيف، عايز أعمل لعبة</a></p>
+  </section>
+
+  <!-- ============ HOST: PIN ============ -->
+  <section id="s-pin" class="screen" hidden>
+    <form id="pin-form" class="card narrow center">
+      <div class="em">🔒🎤</div>
+      <h2>دخول المضيف</h2>
+      <p class="muted">اكتب الباسورد عشان تعمل لعبة.</p>
+      <input id="pin-in" class="code-input" type="password" inputmode="numeric" autocomplete="off" aria-label="الباسورد">
+      <button class="btn big" type="submit">افتح ▶</button>
+      <p id="pin-msg" class="msg"></p>
+    </form>
+  </section>
+
+  <!-- ============ HOST: SETUP ============ -->
+  <section id="s-setup" class="screen" hidden>
+    <div id="resume-box"></div>
+    <div class="card">
+      <h2>🎛️ جهّز اللعبة</h2>
+      <h3>الأقسام</h3>
+      <div class="cats" id="cat-pick"></div>
+      <h3>عدد الأسئلة</h3>
+      <div class="chips" id="count-pick"></div>
+      <h3>وقت كل سؤال</h3>
+      <div class="chips" id="time-pick"></div>
+      <p class="muted small">الأسئلة بتتغير كل مرة، وما بتتكررش لحد ما الأسئلة تخلص.</p>
+      <button id="create-btn" class="btn big wide">اعمل اللعبة ▶</button>
+    </div>
+  </section>
+
+  <!-- ============ HOST: LOBBY ============ -->
+  <section id="s-hlobby" class="screen" hidden>
+    <div class="lobby-top">
+      <div class="card code-card">
+        <p class="muted">افتح الموقع على موبايلك واكتب الكود</p>
+        <div class="code-big" id="hl-code"></div>
+        <p class="link-line" id="hl-link"></p>
+        <div class="qr" id="hl-qr"></div>
+        <button class="pill" id="copy-link">📋 انسخ الرابط</button>
+      </div>
+      <div class="card">
+        <div class="row-between">
+          <h2>👥 الشلل <span class="count" id="hl-count">0</span></h2>
+          <button id="start-btn" class="btn" disabled>ابدأ ▶</button>
+        </div>
+        <p class="muted small">كل شلة من 2 أو 3. اضغط على أي اسم عشان تشيله.</p>
+        <div id="hl-teams" class="teams"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ HOST: QUESTION / REVEAL ============ -->
+  <section id="s-hq" class="screen" hidden>
+    <div class="q-head">
+      <span class="pill" id="hq-num"></span>
+      <span class="cat-chip" id="hq-cat"></span>
+      <span class="spacer"></span>
+      <span class="pill" id="hq-answered"></span>
+    </div>
+    <div class="card q-card">
+      <div class="timer" id="hq-timer-wrap"><span id="hq-timer">20</span></div>
+      <h2 class="q-text" id="hq-text"></h2>
+    </div>
+    <div class="opts host-opts" id="hq-opts"></div>
+    <div class="row-end">
+      <button id="skip-btn" class="pill">⏭️ اقفل السؤال</button>
+      <button id="next-btn" class="btn big" hidden>التالي ▶</button>
+    </div>
+  </section>
+
+  <!-- ============ HOST: BOARD ============ -->
+  <section id="s-hboard" class="screen" hidden>
+    <div class="board-grid">
+      <div class="card">
+        <h2>🏆 ترتيب الشلل</h2>
+        <p class="muted small">نقط الشلة = متوسط نقط أفرادها</p>
+        <ol class="board" id="hb-teams"></ol>
+      </div>
+      <div class="card">
+        <h2>⭐ أعلى اللاعبين</h2>
+        <ol class="board" id="hb-players"></ol>
+      </div>
+    </div>
+    <div class="row-end"><button id="board-next" class="btn big">السؤال التالي ▶</button></div>
+  </section>
+
+  <!-- ============ HOST: END ============ -->
+  <section id="s-hend" class="screen" hidden>
+    <div class="hero"><div class="big-emoji">🏆</div><h1>الشلة الفايزة</h1></div>
+    <div class="podium" id="he-podium"></div>
+    <div class="board-grid">
+      <div class="card"><h2>ترتيب كل الشلل</h2><ol class="board" id="he-teams"></ol></div>
+      <div class="card"><h2>⭐ أعلى اللاعبين</h2><ol class="board" id="he-players"></ol></div>
+    </div>
+    <div class="row-end"><button id="new-game" class="btn big">لعبة جديدة 🔄</button></div>
+  </section>
+
+  <!-- ============ PLAYER: NAME + TEAM ============ -->
+  <section id="s-who" class="screen" hidden>
+    <form id="who-form" class="card narrow" autocomplete="off">
+      <h2>👋 أهلاً بيك!</h2>
+      <label class="lbl" for="name-in">اسمك</label>
+      <input id="name-in" class="text-input" maxlength="14" placeholder="مثلاً: يوسف">
+      <label class="lbl">اختار شلتك</label>
+      <div id="team-list" class="team-pick"></div>
+      <div class="new-team">
+        <input id="team-in" class="text-input" maxlength="18" placeholder="أو اكتب اسم شلة جديدة">
+        <div class="chips sugg" id="team-sugg"></div>
+      </div>
+      <button class="btn big wide" type="submit">يلا بينا ▶</button>
+      <p id="who-msg" class="msg"></p>
+    </form>
+  </section>
+
+  <!-- ============ PLAYER: WAITING ============ -->
+  <section id="s-wait" class="screen" hidden>
+    <div class="card narrow center">
+      <div class="em bounce">⏳</div>
+      <h2>إنت جوه! استنى المضيف يبدأ</h2>
+      <div class="team-badge" id="pw-team"></div>
+      <div class="members" id="pw-members"></div>
+      <p class="muted" id="pw-count"></p>
+    </div>
+  </section>
+
+  <!-- ============ PLAYER: QUESTION ============ -->
+  <section id="s-pq" class="screen" hidden>
+    <div class="q-head">
+      <span class="pill" id="pq-num"></span>
+      <span class="cat-chip" id="pq-cat"></span>
+      <span class="spacer"></span>
+      <span class="timer sm" id="pq-timer-wrap"><span id="pq-timer"></span></span>
+    </div>
+    <div class="card q-card p">
+      <h2 class="q-text" id="pq-text"></h2>
+    </div>
+    <div class="opts" id="pq-opts"></div>
+    <div class="locked" id="pq-locked" hidden></div>
+  </section>
+
+  <!-- ============ PLAYER: RESULT ============ -->
+  <section id="s-pr" class="screen" hidden>
+    <div class="card narrow center result" id="pr-card"></div>
+  </section>
+
+  <!-- ============ PLAYER: END ============ -->
+  <section id="s-pend" class="screen" hidden>
+    <div class="card narrow center" id="pe-card"></div>
+  </section>
+
+  <!-- ============ MESSAGE ============ -->
+  <section id="s-msg" class="screen" hidden>
+    <div class="card narrow center">
+      <div class="em" id="msg-em">🤔</div>
+      <h2 id="msg-title"></h2>
+      <p class="muted" id="msg-body"></p>
+      <a class="btn" href="./">الصفحة الرئيسية</a>
+    </div>
+  </section>
+
+</main>
+
+<div id="loading" class="loading" hidden><div class="spinner"></div><p id="loading-msg">لحظة…</p></div>
+<div id="banner" class="banner" hidden></div>
+<div id="toast" class="toast" hidden></div>
+<div id="rain" class="rain" aria-hidden="true"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="questions.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
