@@ -531,7 +531,7 @@
       if (!P.joined) { P.joined = true; P.wantJoin = false; clearInterval(P.joinT); P.joinT = null; }
       P.name = me.n; P.team = me.t;
       LS.set(K_PLAYER, { code: P.code, gid: s.gid, name: me.n, team: me.t, ts: Date.now() });
-      const b = $('#me'); b.hidden = false; b.textContent = `${me.n} · ${me.t}`;
+      const b = $('#me'); b.hidden = false; b.innerHTML = `<b>${esc(me.n)}</b><small>${esc(me.t)}</small>`;
     } else {
       P.joined = false;
       const saved = LS.get(K_PLAYER);
