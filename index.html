@@ -15,7 +15,7 @@
 <body>
 
 <header class="topbar">
-  <a class="brand" href="./?home=1">🏕️ <b>ألعاب المعسكر</b></a>
+  <a class="brand" href="./?home=1"><span class="brand-t">🏕️ <b>ألعاب المعسكر</b></span><small class="brand-by">من صنع <b>قسّام جمال</b></small></a>
   <span class="spacer"></span>
   <span id="me" class="pill who" hidden></span>
   <span id="net" class="pill net" hidden></span>
@@ -29,6 +29,7 @@
     <div class="hero">
       <div class="big-emoji">🕌⚽🧠</div>
       <h1>ألعاب المعسكر</h1>
+      <p class="byline">🎮 اللعبة دي من صنع <b>قسّام جمال</b></p>
       <p class="sub">أسئلة دينية وكورة ومعلومات عامة.<br>العب مع مجموعتك واجمعوا أعلى نقط!</p>
     </div>
     <form id="join-form" class="card join-card" autocomplete="off">
@@ -102,6 +103,7 @@
       <h2 class="q-text" id="hq-text"></h2>
     </div>
     <div class="opts host-opts" id="hq-opts"></div>
+    <div class="why big" id="hq-why" hidden></div>
     <div class="row-end">
       <button id="skip-btn" class="pill">⏭️ اقفل السؤال</button>
       <button id="next-btn" class="btn big" hidden>التالي ▶</button>
@@ -200,7 +202,6 @@
 
 </main>
 
-<footer class="byline">🎮 اللعبة دي من صنع <b>قسّام جمال</b></footer>
 
 <div id="loading" class="loading" hidden><div class="spinner"></div><p id="loading-msg">لحظة…</p></div>
 <div id="banner" class="banner" hidden></div>

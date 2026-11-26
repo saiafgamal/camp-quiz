@@ -169,7 +169,7 @@
     out = shuffle(out);
     return out.map((q) => {
       const options = shuffle([q.correct, ...q.wrong]);
-      return { id: q.id, cat: q.cat, text: q.q, options, correct: options.indexOf(q.correct) };
+      return { id: q.id, cat: q.cat, text: q.q, options, correct: options.indexOf(q.correct), why: q.why || '' };
     });
   }
 
@@ -202,6 +202,7 @@
         s.answered = Object.keys(G.answers);
       } else {
         s.reveal = G.last;
+        s.q.why = q.why || '';               // the explanation is only sent once the answer is out
       }
     }
     return s;
@@ -399,6 +400,7 @@
       $('#skip-btn').hidden = isRev;
       $('#next-btn').hidden = !isRev;
       $('#hq-timer-wrap').hidden = isRev;
+      const whyEl = $('#hq-why'); whyEl.hidden = !(isRev && q.why); if (isRev && q.why) whyEl.textContent = '💡 ' + q.why;
       if (isRev) {
         const L = G.last, max = Math.max(1, ...L.counts);
         $('#next-btn').textContent = G.qi + 1 >= G.questions.length ? 'النتيجة النهائية 🏆' : 'الترتيب ▶';
@@ -681,6 +683,7 @@
     else head = `<div class="em">${r[0] < 0 ? '⏰' : '😅'}</div><h2>${r[0] < 0 ? 'ملحقتش تجاوب' : 'إجابة غلط'}</h2><div class="ans">الصح: ${esc(correctText)}</div>`;
     card.className = 'card narrow center result ' + (r ? (r[1] ? 'ok' : 'no') : '');
     card.innerHTML = `${head}
+      ${s.q.why ? `<div class="why">💡 ${esc(s.q.why)}</div>` : ''}
       <div class="stats">
         <div class="stat"><b>#${myRank}</b><span>ترتيبك من ${ranked.length}</span></div>
         <div class="stat" style="--c:${teamColor(P.team)}"><b>#${tRank}</b><span>ترتيب ${esc(P.team)}</span></div>
