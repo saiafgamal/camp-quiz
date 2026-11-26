@@ -50,7 +50,9 @@ button.pill:hover { border-color: var(--accent); }
 .pill.who { font-weight: 700; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- layout ---------- */
-.wrap { max-width: 1040px; margin: 0 auto; padding: 18px 16px 80px; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 18px 16px 24px; }
+.byline { text-align: center; color: var(--muted); font-size: 15px; padding: 8px 16px max(28px, env(safe-area-inset-bottom)); }
+.byline b { color: var(--accent); }
 .screen { animation: pop .25s ease-out; }
 @keyframes pop { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
 .card {
