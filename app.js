@@ -1,4 +1,4 @@
-/* تحدي الأصحاب — live quiz for camp friends.
+/* ألعاب المعسكر — live quiz for camp friends.
    One phone/laptop is the HOST (shows questions, keeps score). Everyone else joins with a 5-digit code.
    Devices talk through a free public MQTT broker over secure websockets, so the site is fully static.
    The first digit of the code says which broker the host connected to. The host is the only source of truth:
@@ -23,7 +23,8 @@
   const TIMES = [10, 20, 30];
   const SHAPES = ['▲', '◆', '●', '■'];
   const TEAM_COLORS = ['#f26b4f', '#159a8c', '#7b5cff', '#e8a400', '#2f80ed', '#d6457a', '#3aa655', '#8a5a3c', '#00a3c4', '#b5651d'];
-  const TEAM_SUGG = ['النسور 🦅', 'الأسود 🦁', 'الصقور 🦅', 'النمور 🐯', 'الذئاب 🐺', 'الفهود 🐆', 'الأبطال 💪', 'الصواريخ 🚀'];
+  // suggested group names: companions of the Prophet ﷺ (each under the 18-character limit)
+  const TEAM_SUGG = ['أبو بكر الصديق', 'عمر بن الخطاب', 'عثمان بن عفان', 'علي بن أبي طالب', 'خالد بن الوليد', 'حمزة بن عبد المطلب', 'سعد بن أبي وقاص', 'بلال بن رباح', 'الزبير بن العوام', 'مصعب بن عمير'];
   const MAX_TEAM = 3;
   const GRACE_MS = 1200;
 
@@ -41,6 +42,7 @@
   const teamColor = (name) => { let h = 0; for (const ch of String(name)) h = (h * 31 + ch.codePointAt(0)) >>> 0; return TEAM_COLORS[h % TEAM_COLORS.length]; };
   const fmt = (n) => Number(n || 0).toLocaleString('en-US');
   const toAscii = (s) => String(s ?? '').replace(/[\u0660-\u0669]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[\u06F0-\u06F9]/g, (d) => d.charCodeAt(0) - 0x6F0);
+  const groupLabel = (t) => (/^مجموعة\s/.test(t) ? t : 'مجموعة ' + t);
   const norm = (s) => String(s || '').trim().replace(/\s+/g, ' ');
 
   function show(id) {
@@ -568,7 +570,7 @@
     const html = teams.length ? teams.map((t) => {
       const full = t.members.length >= MAX_TEAM;
       return `<button type="button" class="tp ${P.pickedTeam === t.name && !typed ? 'on' : ''}" data-team="${esc(t.name)}" style="--c:${teamColor(t.name)}" ${full ? 'disabled' : ''}><b>${esc(t.name)}</b><span>${full ? 'كاملة ✋ · ' : ''}${t.members.map((m) => esc(m.n)).join('، ')}</span></button>`;
-    }).join('') : '<p class="muted small" style="grid-column:1/-1;margin:0">لسه مفيش شلل… اعمل شلة جديدة تحت 👇</p>';
+    }).join('') : '<p class="muted small" style="grid-column:1/-1;margin:0">لسه مفيش مجموعات… اعمل مجموعة جديدة تحت 👇</p>';
     // state arrives every second during a question: only touch the buttons when something changed, so taps aren't lost
     if (html !== renderWho.last) { $('#team-list').innerHTML = html; renderWho.last = html; }
   }
@@ -579,13 +581,13 @@
     const name = norm($('#name-in').value).slice(0, 14);
     const team = norm($('#team-in').value).slice(0, 18) || P.pickedTeam;
     if (!name) { msg.textContent = 'اكتب اسمك الأول ✍️'; return; }
-    if (!team) { msg.textContent = 'اختار شلة أو اكتب اسم شلة جديدة'; return; }
+    if (!team) { msg.textContent = 'اختار مجموعة أو اكتب اسم مجموعة جديدة'; return; }
     const ps = P.S ? P.S.players : [];
     const reclaim = ps.some((p) => p.id !== P.id && p.n === name && p.t === team);   // same kid, new phone
     if (!reclaim) {
       if (ps.some((p) => p.id !== P.id && p.n === name)) { msg.textContent = 'الاسم ده موجود، زوّد عليه حرف أو رقم'; return; }
       const count = ps.filter((p) => p.t === team && p.id !== P.id).length;
-      if (count >= MAX_TEAM) { msg.textContent = 'الشلة دي كاملة (3)، اختار غيرها'; return; }
+      if (count >= MAX_TEAM) { msg.textContent = 'المجموعة دي كاملة (3)، اختار غيرها'; return; }
     }
     msg.textContent = '';
     P.name = name; P.team = team;
@@ -683,7 +685,7 @@
         <div class="stat"><b>#${myRank}</b><span>ترتيبك من ${ranked.length}</span></div>
         <div class="stat" style="--c:${teamColor(P.team)}"><b>#${tRank}</b><span>ترتيب ${esc(P.team)}</span></div>
         <div class="stat"><b>${fmt(me.s)}</b><span>نقطك</span></div>
-        <div class="stat"><b>${fmt(teams[tRank - 1] ? teams[tRank - 1].avg : 0)}</b><span>نقط الشلة</span></div>
+        <div class="stat"><b>${fmt(teams[tRank - 1] ? teams[tRank - 1].avg : 0)}</b><span>نقط المجموعة</span></div>
       </div>
       <p class="muted small">${s.phase === 'board' ? 'بص على الشاشة الكبيرة 👀' : 'استنى السؤال الجاي…'}</p>`;
     if (firstTime && r) { if (r[1]) { sfx.good(); buzz([40, 60, 40]); } else { sfx.bad(); buzz(250); } }
@@ -699,12 +701,12 @@
     const medal = ['🥇', '🥈', '🥉'][tRank - 1] || '🎖️';
     const first = P.resultFor !== 'end'; P.resultFor = 'end';
     $('#pe-card').innerHTML = `<div class="em">${medal}</div>
-      <h2>${tRank === 1 ? `${esc(P.team)} كسبت! 🎉` : `${esc(P.team)} المركز ${tRank}`}</h2>
+      <h2>${tRank === 1 ? `${esc(groupLabel(P.team))} كسبت! 🎉` : `${esc(groupLabel(P.team))} في المركز ${tRank}`}</h2>
       <div class="stats">
         <div class="stat"><b>#${myRank}</b><span>ترتيبك من ${ranked.length}</span></div>
         <div class="stat"><b>${fmt(me.s)}</b><span>نقطك</span></div>
       </div>
-      <h3>ترتيب الشلل</h3><ol class="board">${teams.map((t) => teamLi(t, P.team)).join('')}</ol>`;
+      <h3>ترتيب المجموعات</h3><ol class="board">${teams.map((t) => teamLi(t, P.team)).join('')}</ol>`;
     if (first) { if (tRank === 1) { sfx.win(); rain(70); } else sfx.good(); }
     LS.del(K_PLAYER);
   }
