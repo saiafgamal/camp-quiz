@@ -30,7 +30,7 @@
       <div class="big-emoji">🕌⚽🧠</div>
       <h1>ألعاب المعسكر</h1>
       <p class="byline">🎮 اللعبة دي من صنع <b>قسّام جمال</b></p>
-      <p class="sub">أسئلة دينية وكورة ومعلومات عامة.<br>العب مع مجموعتك واجمعوا أعلى نقط!</p>
+      <p class="sub">🧠 مسابقة أسئلة · ✍️ لعبة الحروف<br>العب مع مجموعتك واجمعوا أعلى نقط!</p>
     </div>
     <form id="join-form" class="card join-card" autocomplete="off">
       <label for="code-in" class="lbl">اكتب كود اللعبة</label>
@@ -55,6 +55,10 @@
 
   <!-- ============ HOST: SETUP ============ -->
   <section id="s-setup" class="screen" hidden>
+    <div class="games">
+      <a class="game on" href="./#host"><span class="e">🧠</span><b>مسابقة الأسئلة</b><small>ديني · كورة · معلومات عامة</small></a>
+      <a class="game" href="harf.html#host"><span class="e">✍️</span><b>لعبة الحروف</b><small>ولد · بنت · نبات · حيوان · بلاد · مهنة · جماد</small></a>
+    </div>
     <div id="resume-box"></div>
     <div class="card">
       <h2>🎛️ جهّز اللعبة</h2>
@@ -210,6 +214,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="common.js"></script>
 <script src="questions.js"></script>
 <script src="app.js"></script>
 </body>
